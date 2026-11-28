@@ -9,10 +9,24 @@ from pathlib import Path
 import pytest
 import requests
 
+from src.config import get_pipeline_paths
+
 
 @pytest.fixture(scope="session")
 def use_mock_data(request):
     return request.config.getoption("--use-mock-data")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Keep the mock contract suite and the real-API suite explicit."""
+    use_mock = config.getoption("--use-mock-data")
+    skip_mock = pytest.mark.skip(reason="mock-only E2E: rerun with --use-mock-data")
+    skip_real = pytest.mark.skip(reason="real-API E2E: rerun without --use-mock-data")
+    for item in items:
+        if item.get_closest_marker("mock_only") and not use_mock:
+            item.add_marker(skip_mock)
+        elif item.get_closest_marker("real_api") and use_mock:
+            item.add_marker(skip_real)
 
 def find_free_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -110,7 +124,7 @@ def data_dir(use_mock_data, tmp_path_factory):
     env_dir = os.getenv("DATA_DIR")
     if env_dir:
         return Path(env_dir)
-    return Path("data/processed")
+    return get_pipeline_paths().raw_data_dir
 
 @pytest.fixture(scope="session")
 def model_dir(use_mock_data, tmp_path_factory):
@@ -124,25 +138,28 @@ def model_dir(use_mock_data, tmp_path_factory):
     env_dir = os.getenv("MODEL_DIR")
     if env_dir:
         return Path(env_dir)
-    return Path("models")
+    return get_pipeline_paths().models_dir
 
 @pytest.fixture(scope="session")
 def preprocess_script(use_mock_data):
     if use_mock_data:
         return "tests/e2e/mock_preprocess.py"
-    return "src/data/preprocessing.py"
+    pytest.fail(
+        "The CSV preprocessing branch was removed. Real E2E trains directly from "
+        "MovieLens .dat files with src.models.train_retrieval and src.models.train_ranker."
+    )
 
 @pytest.fixture(scope="session")
 def retrieval_train_script(use_mock_data):
     if use_mock_data:
         return "tests/e2e/mock_retrieval_train.py"
-    return "src/retrieval/train.py"
+    return "src/models/train_retrieval.py"
 
 @pytest.fixture(scope="session")
 def reranking_train_script(use_mock_data):
     if use_mock_data:
         return "tests/e2e/mock_reranking_train.py"
-    return "src/reranking/train.py"
+    return "src/models/train_ranker.py"
 
 @pytest.fixture(scope="session")
 def evaluate_script(use_mock_data):

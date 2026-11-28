@@ -2,7 +2,10 @@ import concurrent.futures
 import threading
 import time
 
+import pytest
 import requests
+
+pytestmark = pytest.mark.mock_only
 
 # --- Tier 1: Feature Coverage (F5) ---
 

@@ -88,7 +88,7 @@ def main():
     processed_dir = Path(args.processed_dir)
 
     # If raw files don't exist, generate them. An existing empty file is an error,
-    # same as src.data.preprocessing.load_raw_data.
+    # same as the real MovieLens loaders.
     if not (raw_dir / "ratings.dat").exists():
         generate_mock_raw_data(raw_dir)
     for name in ("ratings.dat", "users.dat", "movies.dat"):

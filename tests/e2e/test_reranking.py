@@ -5,6 +5,8 @@ import lightgbm as lgb
 import numpy as np
 import pytest
 
+pytestmark = pytest.mark.mock_only
+
 # --- Fixtures ---
 
 @pytest.fixture(scope="module")

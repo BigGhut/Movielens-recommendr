@@ -2,13 +2,15 @@ from pathlib import Path
 
 import pandas as pd
 import torch
-from PIL import Image
 from tqdm import tqdm
 
+from src.config import get_pipeline_paths
 from src.models.multimodal_encoders import TextEncoder, VisionEncoder
+from src.optional_deps import require_extra
 
 
 def extract_features(data_dir: Path, output_dir: Path, batch_size: int = 32):
+    Image = require_extra("PIL.Image", "multimodal", "the multimodal feature branch")
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Используем устройство: {device}")
     
@@ -71,4 +73,5 @@ def extract_features(data_dir: Path, output_dir: Path, batch_size: int = 32):
     print("Готово!")
 
 if __name__ == '__main__':
-    extract_features(Path("data/MM-ML-1M"), Path("artifacts/models"))
+    paths = get_pipeline_paths()
+    extract_features(paths.data_dir / "MM-ML-1M", paths.models_dir)

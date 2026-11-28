@@ -20,7 +20,6 @@ ranker:
   bootstrap_type: MVS
   seed: 42
   positive_threshold: 4
+
 pipeline:
   retrieval_top_k: 200
-  final_top_k: 10
-  min_user_ratings: 5

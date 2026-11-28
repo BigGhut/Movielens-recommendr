@@ -8,6 +8,8 @@ import pandas as pd
 import pytest
 import torch
 
+pytestmark = pytest.mark.mock_only
+
 # --- Mock Implementation of Candidate Generator & FAISS Indexer for E2E verification ---
 
 class MockFAISSIndex:

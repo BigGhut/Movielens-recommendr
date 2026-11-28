@@ -1,5 +1,10 @@
 data_dir: "data"
 raw_data_dir: "data/raw/ml-1m"
-processed_data_dir: "data/processed"
 models_dir: "artifacts/models"
 indexes_dir: "artifacts/indexes"
+metrics_path: "metrics.json"
+model_config_path: "configs/model_config.yaml"
+api:
+  cors_origins:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"

@@ -28,7 +28,10 @@ jobs:
       run: |
         ruff check src/ tests/
         
-    - name: Test with pytest
+    - name: Test with pytest (mock contract suite)
       run: |
-        # MovieLens files are not in the repo, so the e2e suite uses its mock path.
         pytest tests/ -v --use-mock-data
+
+    - name: Test real API E2E
+      run: |
+        pytest tests/e2e/test_real_api.py -v

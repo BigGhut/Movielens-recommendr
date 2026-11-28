@@ -4,6 +4,9 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+import pytest
+
+pytestmark = pytest.mark.mock_only
 
 # Add tests/e2e to sys.path to import mock_evaluate
 sys.path.append(str(Path(__file__).parent))

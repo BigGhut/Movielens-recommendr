@@ -1,11 +1,14 @@
 import torch
 from torch import nn
-from torch_geometric.nn import HeteroConv, SAGEConv
+
+from src.optional_deps import require_extra
 
 
 class RelationAwareGNN(nn.Module):
     def __init__(self, hidden_channels: int, num_users: int, num_movies: int, num_genres: int, num_layers: int = 2, multimodal_dim: int | None = None):
         super().__init__()
+        pyg_nn = require_extra("torch_geometric.nn", "gnn", "the experimental GNN branch")
+        HeteroConv, SAGEConv = pyg_nn.HeteroConv, pyg_nn.SAGEConv
         
         self.multimodal_dim = multimodal_dim
         # Initial embeddings for nodes

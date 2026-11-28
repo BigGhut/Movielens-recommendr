@@ -4,15 +4,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src import MODEL_NAME
+from src.config import get_pipeline_paths
 from src.data.feature_store import build_pair_features
 from src.models.ranker import CatBoostRanker, ranker_inputs
 from src.retrieval.candidates import unseen_candidates
 from src.retrieval.index import FAISSIndex
 
-BLEND_PATH = Path("artifacts/models/ranker_blend.json")
 
-
-def _load_ranker_blend(path: Path = BLEND_PATH) -> tuple[str, float]:
+def _load_ranker_blend(path: Path) -> tuple[str, float]:
     """How to mix the ranker score with cosine. Missing file means model score only."""
     if not path.exists():
         return "blend", 0.0
@@ -23,13 +23,20 @@ def _load_ranker_blend(path: Path = BLEND_PATH) -> tuple[str, float]:
     return mode, beta
 
 
+def model_name_for_ranker(mode: str, beta: float) -> str:
+    """Describe what actually orders the final list."""
+    if mode == "blend" and beta != 0:
+        return MODEL_NAME
+    return "Two-Tower (retrieval only)"
+
+
 class RecommendationPipeline:
     def __init__(self, user_embs: np.ndarray, item_embs: np.ndarray, 
                  faiss_index: FAISSIndex, catboost_ranker: CatBoostRanker, 
                  user_features: pd.DataFrame, item_features: pd.DataFrame, 
                  user2idx: dict, item2idx: dict, idx2item: dict, 
                  movies_df: pd.DataFrame, ratings_df: pd.DataFrame, config: dict, user_genre_profiles: dict | None = None,
-                 user_recent_embs: np.ndarray | None = None):
+                 user_recent_embs: np.ndarray | None = None, blend_path: Path | None = None):
         self.user_embs = user_embs
         self.item_embs = item_embs
         self.faiss_index = faiss_index
@@ -46,7 +53,11 @@ class RecommendationPipeline:
         self.config = config
         self.user_genre_profiles = user_genre_profiles
         self.user_recent_embs = user_recent_embs
-        self.ranker_mode, self.ranker_beta = _load_ranker_blend()
+        self.ranker_mode, self.ranker_beta = _load_ranker_blend(
+            blend_path or get_pipeline_paths().ranker_blend_path
+        )
+        self.model_name = model_name_for_ranker(self.ranker_mode, self.ranker_beta)
+        self.is_mock = False
         
         # Предрасчет популярных фильмов для cold-start
         item_counts = ratings_df['item_id'].value_counts()

@@ -2,7 +2,6 @@ import argparse
 import asyncio
 import os
 
-import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -12,7 +11,7 @@ app = FastAPI(title="Mock Two-Tower RecSys API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -51,6 +50,8 @@ async def recommend(
         train_csv = os.path.join(data_dir_env, "train.csv")
         
     if os.path.exists(train_csv):
+        import pandas as pd
+
         try:
             mtime = os.path.getmtime(train_csv)
             if mtime > _train_users_mtime:

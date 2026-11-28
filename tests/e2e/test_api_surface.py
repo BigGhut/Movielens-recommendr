@@ -3,6 +3,8 @@ import socket
 import pytest
 import requests
 
+pytestmark = pytest.mark.mock_only
+
 # --- Tier 1: Feature Coverage (F7) ---
 
 def test_api_health_ok(api_client):

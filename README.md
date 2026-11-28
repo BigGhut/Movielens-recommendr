@@ -17,7 +17,7 @@
 - Обучение: in-batch InfoNCE и 8 popularity-sampled негативов. Вероятность фильма пропорциональна числу его оценок в train. Поправку logQ этот лосс не вычитает, так что модель не дебайесится относительно распределения сэмплинга.
 - Ранкер: CatBoost YetiRank. Итоговый скор — порядок FAISS плюс остаток модели. Вес остатка подбирается на отложенных пользователях. Отдельный признак `recent_neighbor_score` — косинус кандидата со средним вектором последних фильмов.
 
-GNN и мультимодальные энкодеры в репозитории есть, но в этот индекс не пишут.
+GNN и мультимодальные энкодеры — экспериментальные ветки. В индекс они не пишут и в базовый пакет не входят: это extras `gnn` и `multimodal`.
 
 ## Offline-метрики
 
@@ -45,6 +45,8 @@ make serve-api
 make serve-ui
 ```
 
+Экспериментальные ветки ставятся отдельно: `pip install -e ".[gnn]"` для GNN и `pip install -e ".[multimodal]"` для текстового/визуального кодирования. Пути к данным, артефактам и `metrics.json` задаются в `configs/pipeline_config.yaml` и резолвятся от корня репозитория, а не от текущей директории.
+
 `make train` учит two-tower, затем CatBoost и перезаписывает `metrics.json`. API поднимается на `http://localhost:8000`, UI Vite — на `http://localhost:5173` и ходит в API за `http://localhost:8000`.
 
 Полезные ручки: `GET /health`, `GET /recommend/{user_id}`, `GET /history/{user_id}`, `GET /metrics`.
@@ -58,6 +60,11 @@ make lint
 ```
 
 `make install` ставит Python-пакет и зависимости UI. `make serve-api` и `make serve-ui` — отдельные цели.
+
+E2E делится на два явных режима:
+
+- `pytest tests/e2e --use-mock-data` — контрактные тесты на `tests/e2e/mock_server.py` и mock-артефактах.
+- `pytest tests/e2e -m real_api` — собирает крошечные `.dat`-данные, обучает настоящие two-tower и CatBoost артефакты, поднимает реальный `src.api.main:app` и проверяет его ответы. Полный MovieLens-1M для этого не нужен.
 
 ## Стек
 

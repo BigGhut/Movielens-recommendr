@@ -5,20 +5,28 @@ import yaml
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src import MODEL_NAME
+from src.config import get_cors_origins, get_pipeline_paths
 
-# Mocking pipeline initialization for robust startup even without trained models
-# In a real scenario, models would be loaded here.
+
+# Fallback used only when data or weights are missing. Health reports this
+# explicitly so a non-mock deployment can never look like a real one.
 class MockPipeline:
     def __init__(self):
         self.user2idx = {}
         self.idx2item = {}
         self.popularity_recommendations = []
-        
+        self.model_name = "Mock (artifacts unavailable)"
+        self.is_mock = True
+
     def recommend(self, user_id, top_k=10):
         return []
 
-def _load_model_config() -> dict:
-    config_path = Path("configs/model_config.yaml")
+    def get_user_history(self, user_id):
+        return []
+
+
+def _load_model_config(config_path: Path) -> dict:
     if not config_path.exists():
         return {}
     with config_path.open(encoding="utf-8") as handle:
@@ -27,15 +35,9 @@ def _load_model_config() -> dict:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    config = _load_model_config()
-            
-    # В реальности здесь:
-    # 1. Загрузка TwoTowerModel
-    # 2. Загрузка FAISSIndex
-    # 3. Загрузка CatBoostRanker
-    # 4. Загрузка Feature Store, словарей user2idx, item2idx
-    # 5. Инициализация RecommendationPipeline
-    
+    paths = get_pipeline_paths()
+    config = _load_model_config(paths.model_config_path)
+
     try:
         import numpy as np
 
@@ -57,7 +59,7 @@ async def lifespan(app: FastAPI):
         from src.retrieval.index import FAISSIndex
 
         print("Загрузка данных...")
-        data_dir = Path("data/raw/ml-1m")
+        data_dir = paths.raw_data_dir
         movies_df = load_movies(data_dir)
         ratings_df = load_ratings(data_dir)
         users_df = load_users(data_dir)
@@ -75,11 +77,11 @@ async def lifespan(app: FastAPI):
         recent_k = int(config.get("two_tower", {}).get("recent_k", 10))
         
         print("Загрузка моделей...")
-        faiss_index = FAISSIndex.load(Path("artifacts/indexes/faiss_index.index"))
-        catboost_ranker = CatBoostRanker.load(Path("artifacts/models/catboost_ranker.cbm"))
+        faiss_index = FAISSIndex.load(paths.faiss_index_path)
+        catboost_ranker = CatBoostRanker.load(paths.ranker_path)
         
-        user_embs = np.load("artifacts/models/user_embeddings.npy")
-        item_embs = np.load("artifacts/models/item_embeddings.npy")
+        user_embs = np.load(paths.user_embeddings_path)
+        item_embs = np.load(paths.item_embeddings_path)
         user_recent_embs = build_recent_centroids(train_df, item_embs, user2idx, item2idx, recent_k)
         
         print("Инициализация пайплайна...")
@@ -89,29 +91,31 @@ async def lifespan(app: FastAPI):
             user_features=user_features, item_features=item_features,
             user2idx=user2idx, item2idx=item2idx, idx2item=idx2item,
             movies_df=movies_df, ratings_df=ratings_df, config=config, user_genre_profiles=user_genre_profiles,
-            user_recent_embs=user_recent_embs,
+            user_recent_embs=user_recent_embs, blend_path=paths.ranker_blend_path,
         )
         app.state.pipeline = pipeline
+        app.state.paths = paths
         print("Модели успешно загружены!")
-        
+
     except Exception as exc:  # noqa: BLE001 - missing data or weights must still boot the mock pipeline
         print(f"Внимание: Ошибка при загрузке полных моделей ({exc}). Запуск в мок-режиме.")
         app.state.pipeline = MockPipeline()
-        
+        app.state.paths = paths
+
     yield
     # Очистка ресурсов, если нужно
 
 app = FastAPI(
     title="Movie Recommender API",
-    description="HeteroGNN + CatBoost Recommender System",
+    description=f"{MODEL_NAME} Recommender System",
     version="1.0.0",
     lifespan=lifespan
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=list(get_cors_origins()),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

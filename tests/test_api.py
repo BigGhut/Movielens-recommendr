@@ -13,7 +13,10 @@ def client():
 def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+    body = response.json()
+    assert body["status"] == "ok"
+    assert "HeteroGNN" not in body["model"]
+    assert body["is_mock"] == body["model"].startswith("Mock")
 
 
 def test_recommend_valid_user(client):

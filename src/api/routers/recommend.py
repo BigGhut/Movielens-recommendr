@@ -1,18 +1,15 @@
-import json
-from pathlib import Path
-
-# Для зависимостей можно было бы использовать Depends, но так как у нас один pipeline, мы импортируем его из main
-# Чтобы избежать циклических импортов, мы можем получить доступ к app.state
 from fastapi import APIRouter, HTTPException, Request
 
 from src.api.schemas import HealthResponse, MetricsResponse, RecommendationResponse
+from src.config import get_pipeline_paths
+from src.evaluation.metrics_io import read_metrics
 
 router = APIRouter()
 
 
-def _read_metrics(metrics_path: Path) -> dict:
-    with metrics_path.open(encoding="utf-8") as handle:
-        return json.load(handle)
+def _metrics_path(request: Request):
+    paths = getattr(request.app.state, "paths", None)
+    return paths.metrics_path if paths is not None else get_pipeline_paths().metrics_path
 
 @router.get("/health", response_model=HealthResponse)
 async def health_check(request: Request):
@@ -22,9 +19,10 @@ async def health_check(request: Request):
         
     return HealthResponse(
         status="ok",
-        model="HeteroGNN + CatBoost",
+        model=getattr(pipeline, "model_name", "unknown"),
         num_items=len(pipeline.idx2item),
-        num_users=len(pipeline.user2idx)
+        num_users=len(pipeline.user2idx),
+        is_mock=getattr(pipeline, "is_mock", False),
     )
 
 @router.get("/recommend/{user_id}", response_model=RecommendationResponse)
@@ -72,9 +70,9 @@ async def get_history(request: Request, user_id: str):
         return {"user_id": user_id_int, "history": []}
 
 @router.get("/metrics", response_model=MetricsResponse)
-async def metrics():
-    # Загружаем метрики из файла, сгенерированного evaluate.py
-    metrics_path = Path("metrics.json")
+async def metrics(request: Request):
+    # Загружаем метрики из общего пути, который пишет evaluate.py.
+    metrics_path = _metrics_path(request)
     if not metrics_path.exists():
         # Если метрики еще не посчитаны, возвращаем пустые
         return MetricsResponse(
@@ -83,6 +81,6 @@ async def metrics():
             full_pipeline={}
         )
         
-    data = _read_metrics(metrics_path)
+    data = read_metrics(metrics_path)
         
     return MetricsResponse(**data)

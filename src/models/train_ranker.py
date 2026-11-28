@@ -206,14 +206,31 @@ def train_ranker(
     return ranker
 
 
-if __name__ == "__main__":
-    with open("configs/model_config.yaml", "r", encoding="utf-8") as f:
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    from src.config import get_pipeline_paths
+
+    parser = argparse.ArgumentParser(description="Train the CatBoost re-ranker.")
+    parser.add_argument("--pipeline-config", default=None)
+    parser.add_argument("--config", default=None, help="Model config YAML")
+    parser.add_argument("--data-dir", default=None, help="Raw MovieLens-1M directory")
+    parser.add_argument("--model-dir", default=None)
+    parser.add_argument("--index-dir", default=None)
+    args = parser.parse_args(argv)
+
+    paths = get_pipeline_paths(args.pipeline_config)
+    data_dir = Path(args.data_dir) if args.data_dir else paths.raw_data_dir
+    models_dir = Path(args.model_dir) if args.model_dir else paths.models_dir
+    indexes_dir = Path(args.index_dir) if args.index_dir else paths.indexes_dir
+    model_config_path = Path(args.config) if args.config else paths.model_config_path
+
+    with model_config_path.open("r", encoding="utf-8") as f:
         full_config = yaml.safe_load(f)
     config = full_config["ranker"]
     top_k = int(full_config.get("pipeline", {}).get("retrieval_top_k", 200))
 
     print("Загрузка данных для CatBoost...")
-    data_dir = Path("data/raw/ml-1m")
     ratings = load_ratings(data_dir)
     movies_df = load_movies(data_dir)
     users_df = load_users(data_dir)
@@ -226,9 +243,9 @@ if __name__ == "__main__":
     item_features = build_item_features(train_df, movies_df)
     user_genre_profiles = build_user_genre_profiles(train_df, movies_df)
 
-    user_embs = np.load("artifacts/models/user_embeddings.npy")
-    item_embs = np.load("artifacts/models/item_embeddings.npy")
-    faiss_index = FAISSIndex.load(Path("artifacts/indexes/faiss_index.index"))
+    user_embs = np.load(models_dir / "user_embeddings.npy")
+    item_embs = np.load(models_dir / "item_embeddings.npy")
+    faiss_index = FAISSIndex.load(indexes_dir / "faiss_index.index")
     recent_k = int(full_config.get("two_tower", {}).get("recent_k", 10))
     user_recent_embs = build_recent_centroids(train_df, item_embs, user2idx, item2idx, recent_k)
 
@@ -238,7 +255,11 @@ if __name__ == "__main__":
         user_embs, item_embs,
         user2idx, item2idx, idx2item,
         faiss_index, user_genre_profiles,
-        Path("artifacts/models"),
+        models_dir,
         top_k=top_k,
         user_recent_embs=user_recent_embs,
     )
+
+
+if __name__ == "__main__":
+    main()

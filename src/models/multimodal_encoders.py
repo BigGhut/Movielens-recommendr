@@ -1,14 +1,22 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import torch
-from PIL import Image
 from torch import nn
-from transformers import AutoModel, AutoTokenizer, ViTImageProcessor, ViTModel
+
+from src.optional_deps import require_extra
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 
 class TextEncoder(nn.Module):
     def __init__(self, model_name: str = "distilbert-base-uncased"):
         super().__init__()
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModel.from_pretrained(model_name)
+        transformers = require_extra("transformers", "multimodal", "the multimodal feature branch")
+        self.tokenizer = transformers.AutoTokenizer.from_pretrained(model_name)
+        self.model = transformers.AutoModel.from_pretrained(model_name)
         
     @torch.no_grad()
     def forward(self, texts: list[str], device: torch.device) -> torch.Tensor:
@@ -23,8 +31,9 @@ class TextEncoder(nn.Module):
 class VisionEncoder(nn.Module):
     def __init__(self, model_name: str = "google/vit-base-patch16-224"):
         super().__init__()
-        self.processor = ViTImageProcessor.from_pretrained(model_name)
-        self.model = ViTModel.from_pretrained(model_name)
+        transformers = require_extra("transformers", "multimodal", "the multimodal feature branch")
+        self.processor = transformers.ViTImageProcessor.from_pretrained(model_name)
+        self.model = transformers.ViTModel.from_pretrained(model_name)
         
     @torch.no_grad()
     def forward(self, images: list[Image.Image], device: torch.device) -> torch.Tensor:

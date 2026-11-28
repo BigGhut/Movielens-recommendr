@@ -1,19 +1,20 @@
-from pathlib import Path
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 
+from src.config import get_pipeline_paths
 from src.data.graph_builder import build_hetero_graph
 from src.data.preprocessing import load_movies, load_ratings, load_users, temporal_split
 from src.models.hetero_gnn import HeteroLinkPredictionModel
 
 
 def train():
+    paths = get_pipeline_paths()
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Используем устройство: {device}")
     
-    data_dir = Path("data/raw/ml-1m")
+    data_dir = paths.raw_data_dir
     ratings = load_ratings(data_dir)
     movies_df = load_movies(data_dir)
     users_df = load_users(data_dir)
@@ -118,18 +119,18 @@ def train():
         user_embeddings = z_dict['user'].cpu().numpy()
         item_embeddings = z_dict['movie'].cpu().numpy()
         
-    Path("artifacts/models").mkdir(parents=True, exist_ok=True)
-    np.save("artifacts/models/gnn_user_embeddings.npy", user_embeddings)
-    np.save("artifacts/models/gnn_item_embeddings.npy", item_embeddings)
-    print("Эмбеддинги GNN сохранены отдельно от two-tower: artifacts/models/gnn_*.npy")
+    paths.models_dir.mkdir(parents=True, exist_ok=True)
+    np.save(paths.models_dir / "gnn_user_embeddings.npy", user_embeddings)
+    np.save(paths.models_dir / "gnn_item_embeddings.npy", item_embeddings)
+    print(f"Эмбеддинги GNN сохранены отдельно от two-tower: {paths.models_dir / 'gnn_*.npy'}")
 
     from src.retrieval.index import FAISSIndex
     print("Построение FAISS индекса GNN...")
     faiss_index = FAISSIndex(embedding_dim=item_embeddings.shape[1])
     faiss_index.build(item_embeddings)
-    Path("artifacts/indexes").mkdir(parents=True, exist_ok=True)
-    faiss_index.save(Path("artifacts/indexes/gnn_faiss.index"))
-    print("GNN индекс сохранен в artifacts/indexes/gnn_faiss.index")
+    paths.indexes_dir.mkdir(parents=True, exist_ok=True)
+    faiss_index.save(paths.indexes_dir / "gnn_faiss.index")
+    print(f"GNN индекс сохранен в {paths.indexes_dir / 'gnn_faiss.index'}")
 
 if __name__ == '__main__':
     train()

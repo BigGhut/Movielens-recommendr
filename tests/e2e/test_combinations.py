@@ -7,6 +7,8 @@ import time
 import pandas as pd
 import pytest
 
+pytestmark = pytest.mark.mock_only
+
 # --- Tier 3: Cross-Feature Combinations (7 Tests) ---
 
 @pytest.fixture(scope="module", autouse=True)

@@ -17,6 +17,7 @@ class HealthResponse(BaseModel):
     model: str
     num_items: int
     num_users: int
+    is_mock: bool = False
 
 class MetricsResponse(BaseModel):
     popularity_baseline: dict[str, float]

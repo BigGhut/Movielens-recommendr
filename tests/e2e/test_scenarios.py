@@ -8,6 +8,8 @@ import pandas as pd
 import pytest
 import requests
 
+pytestmark = pytest.mark.mock_only
+
 # --- Tier 4: Real-World Application Scenarios (5 Workloads) ---
 
 @pytest.fixture(scope="module", autouse=True)

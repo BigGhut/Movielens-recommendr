@@ -4,6 +4,8 @@ import sys
 
 import pytest
 
+pytestmark = pytest.mark.mock_only
+
 
 def test_health_check(api_client):
     response = api_client.get_health()

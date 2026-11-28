@@ -19,9 +19,15 @@ async function checkHealth() {
     const res = await fetch(`${API_BASE}/health`);
     if (res.ok) {
       const data = await res.json();
-      els.healthStatus.textContent = `API Status: ${data.status.toUpperCase()} (Users: ${data.num_users})`;
-      els.healthStatus.style.color = '#86efac';
-      els.healthStatus.style.background = 'rgba(34, 197, 94, 0.2)';
+      if (data.is_mock) {
+        els.healthStatus.textContent = `API Status: DEGRADED (mock, Users: ${data.num_users})`;
+        els.healthStatus.style.color = '#fbbf24';
+        els.healthStatus.style.background = 'rgba(245, 158, 11, 0.2)';
+      } else {
+        els.healthStatus.textContent = `API Status: ${data.status.toUpperCase()} (Users: ${data.num_users})`;
+        els.healthStatus.style.color = '#86efac';
+        els.healthStatus.style.background = 'rgba(34, 197, 94, 0.2)';
+      }
       loadMetrics();
     } else {
       setHealthError();

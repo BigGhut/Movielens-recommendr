@@ -123,9 +123,23 @@ def train_two_tower(config: dict, train_df, movies_df, user2idx: dict, item2idx:
     return model
 
 
-def export_normalized_index(model: TwoTowerModel, train_df, user2idx: dict, item2idx: dict, config: dict) -> None:
+def export_normalized_index(
+    model: TwoTowerModel,
+    train_df,
+    user2idx: dict,
+    item2idx: dict,
+    config: dict,
+    models_dir: Path | None = None,
+    indexes_dir: Path | None = None,
+) -> None:
     """Write L2-normalized two-tower vectors and the FAISS index the service searches."""
+    from src.config import get_pipeline_paths
     from src.retrieval.index import FAISSIndex
+
+    if models_dir is None or indexes_dir is None:
+        paths = get_pipeline_paths()
+        models_dir = models_dir or paths.models_dir
+        indexes_dir = indexes_dir or paths.indexes_dir
 
     device = next(model.parameters()).device
     model.eval()
@@ -147,22 +161,25 @@ def export_normalized_index(model: TwoTowerModel, train_df, user2idx: dict, item
     item_norms = np.linalg.norm(item_embs, axis=1)
     user_norms = np.linalg.norm(user_embs, axis=1)
     print(f"Нормы эмбеддингов: item {item_norms.mean():.4f}, user {user_norms.mean():.4f}")
-    np.save("artifacts/models/item_embeddings.npy", item_embs)
-    np.save("artifacts/models/user_embeddings.npy", user_embs)
+    models_dir.mkdir(parents=True, exist_ok=True)
+    np.save(models_dir / "item_embeddings.npy", item_embs)
+    np.save(models_dir / "user_embeddings.npy", user_embs)
     index = FAISSIndex(embedding_dim=item_embs.shape[1])
     index.build(item_embs)
-    index_path = Path("artifacts/indexes/faiss_index.index")
+    index_path = indexes_dir / "faiss_index.index"
     index_path.parent.mkdir(parents=True, exist_ok=True)
     index.save(index_path)
     print(f"Индекс сохранен в {index_path}")
     return user_embs, item_embs
 
 
-def report_test_recall(train_df, test_df, user2idx, item2idx, user_embs) -> None:
+def report_test_recall(train_df, test_df, user2idx, item2idx, user_embs, index_path: Path | None = None) -> None:
+    from src.config import get_pipeline_paths
     from src.retrieval.candidates import unseen_candidates
     from src.retrieval.index import FAISSIndex
 
-    index = FAISSIndex.load(Path("artifacts/indexes/faiss_index.index"))
+    index_path = index_path or get_pipeline_paths().faiss_index_path
+    index = FAISSIndex.load(index_path)
     idx2item = {value: key for key, value in item2idx.items()}
     history = {int(user_id): set(map(int, item_ids)) for user_id, item_ids in train_df.groupby("user_id")["item_id"]}
     positives = test_df[test_df["rating"] >= 4]
@@ -189,7 +206,10 @@ def report_test_recall(train_df, test_df, user2idx, item2idx, user_embs) -> None
     )
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    from src.config import get_pipeline_paths
     from src.data.preprocessing import (
         create_id_mappings,
         load_movies,
@@ -197,14 +217,34 @@ if __name__ == "__main__":
         temporal_split,
     )
 
-    with open("configs/model_config.yaml", "r", encoding="utf-8") as f:
+    parser = argparse.ArgumentParser(description="Train the two-tower retrieval branch.")
+    parser.add_argument("--pipeline-config", default=None)
+    parser.add_argument("--config", default=None, help="Model config YAML")
+    parser.add_argument("--data-dir", default=None, help="Raw MovieLens-1M directory")
+    parser.add_argument("--model-dir", default=None)
+    parser.add_argument("--index-dir", default=None)
+    args = parser.parse_args(argv)
+
+    paths = get_pipeline_paths(args.pipeline_config)
+    data_dir = Path(args.data_dir) if args.data_dir else paths.raw_data_dir
+    models_dir = Path(args.model_dir) if args.model_dir else paths.models_dir
+    indexes_dir = Path(args.index_dir) if args.index_dir else paths.indexes_dir
+    model_config_path = Path(args.config) if args.config else paths.model_config_path
+
+    with model_config_path.open("r", encoding="utf-8") as f:
         config = yaml.safe_load(f)["two_tower"]
 
-    ratings = load_ratings(Path("data/raw/ml-1m"))
-    movies = load_movies(Path("data/raw/ml-1m"))
-    train_df, _val_df, _test_df = temporal_split(ratings)
+    ratings = load_ratings(data_dir)
+    movies = load_movies(data_dir)
+    train_df, _val_df, test_df = temporal_split(ratings)
     user2idx, item2idx = create_id_mappings(train_df)
-    model = train_two_tower(config, train_df, movies, user2idx, item2idx, Path("artifacts/models"))
+    model = train_two_tower(config, train_df, movies, user2idx, item2idx, models_dir)
     print("Генерация нормированных эмбеддингов...")
-    user_embs, _item_embs = export_normalized_index(model, train_df, user2idx, item2idx, config)
-    report_test_recall(train_df, _test_df, user2idx, item2idx, user_embs)
+    user_embs, _item_embs = export_normalized_index(
+        model, train_df, user2idx, item2idx, config, models_dir, indexes_dir
+    )
+    report_test_recall(train_df, test_df, user2idx, item2idx, user_embs, indexes_dir / "faiss_index.index")
+
+
+if __name__ == "__main__":
+    main()

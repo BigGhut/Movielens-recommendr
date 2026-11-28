@@ -1,9 +1,17 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
 import torch
-from torch_geometric.data import HeteroData
 
+from src.config import get_pipeline_paths
 from src.data.preprocessing import create_id_mappings
+from src.optional_deps import require_extra
+
+if TYPE_CHECKING:
+    from torch_geometric.data import HeteroData
 
 
 def build_hetero_graph(ratings_df: pd.DataFrame, movies_df: pd.DataFrame, users_df: pd.DataFrame) -> tuple[HeteroData, dict, dict, dict]:
@@ -14,6 +22,8 @@ def build_hetero_graph(ratings_df: pd.DataFrame, movies_df: pd.DataFrame, users_
       - (user, rates, movie)
       - (movie, has, genre)
     """
+    HeteroData = require_extra("torch_geometric.data", "gnn", "the experimental GNN branch").HeteroData
+
     # 1. Маппинги для User и Movie (чтобы индексы были от 0 до N-1)
     user2idx, item2idx = create_id_mappings(ratings_df)
     
@@ -59,9 +69,9 @@ def build_hetero_graph(ratings_df: pd.DataFrame, movies_df: pd.DataFrame, users_
     data['movie'].node_id = torch.arange(num_movies)
     
     # Пытаемся загрузить мультимодальные эмбеддинги, если они есть
-    from pathlib import Path
-    text_path = Path("artifacts/models/text_embeddings.pt")
-    vision_path = Path("artifacts/models/vision_embeddings.pt")
+    models_dir = get_pipeline_paths().models_dir
+    text_path = models_dir / "text_embeddings.pt"
+    vision_path = models_dir / "vision_embeddings.pt"
     
     if text_path.exists() and vision_path.exists():
         text_dict = torch.load(text_path, weights_only=False)
